@@ -27,6 +27,7 @@ import {
 import { getShopById } from "@/lib/services/shop.service";
 import { requireSuperAdmin } from "@/lib/auth/require-super-admin";
 import ShopAccountCard from "./shop-account-card";
+import { ShopInventoryLocations } from "@/components/widgets/shops/shop-inventory-locations";
 
 /**
  * Server component — fetches and renders a single shop.
@@ -228,6 +229,7 @@ export default async function ShopDetailsContent({
               <EmptyCard>No Shop Users found.</EmptyCard>
             )}
           </section>
+          <ShopInventoryLocations shopId={shop.id} />
         </div>
 
         {/* -------------------------------- Sidebar -------------------------------- */}

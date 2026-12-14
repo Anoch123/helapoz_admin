@@ -66,8 +66,7 @@ export async function provisionShop({
         name: input.shop.name,
         business_type: input.shop.businessType,
         legal_name: input.shop.legalName || null,
-        business_registration_no:
-          input.shop.businessRegistrationNo || null,
+        business_registration_no: input.shop.businessRegistrationNo || null,
         contact_email: input.shop.contactEmail,
         contact_phone: input.shop.contactPhone,
         address_line_1: input.shop.addressLine1,
@@ -83,14 +82,35 @@ export async function provisionShop({
       .single();
 
     if (shopError || !shop) {
-      throw new Error(
-        shopError?.message ?? "Unable to create the shop.",
-      );
+      throw new Error(shopError?.message ?? "Unable to create the shop.");
     }
 
     createdShopId = shop.id;
 
-    // 4. Create both shop memberships.
+    // 4. Create the first free default inventory location.
+    const { data: defaultLocation, error: locationError } = await supabase
+      .from("inventory_locations")
+      .insert({
+        shop_id: shop.id,
+        location_code: "MAIN-001",
+        name: "Main Store",
+        description: "Default inventory location",
+        location_type: "STORE",
+        status: "ACTIVE",
+        is_default: true,
+        allow_negative_stock: false,
+      })
+      .select("id, location_code, name")
+      .single();
+
+    if (locationError || !defaultLocation) {
+      throw new Error(
+        locationError?.message ??
+          "Unable to create the default inventory location.",
+      );
+    }
+
+    // 5. Create both shop memberships with the default inventory location.
     const { error: membershipError } = await supabase
       .from("shop_memberships")
       .insert([
@@ -101,6 +121,7 @@ export async function provisionShop({
           phone: input.shopAdmin.phone,
           role: "SHOP_ADMIN",
           status: "ACTIVE",
+          active_inventory_location_id: defaultLocation.id,
           created_by: superAdminId,
         },
         {
@@ -110,6 +131,7 @@ export async function provisionShop({
           phone: input.shopUser.phone,
           role: "SHOP_USER",
           status: "ACTIVE",
+          active_inventory_location_id: defaultLocation.id,
           created_by: superAdminId,
         },
       ]);
@@ -120,9 +142,12 @@ export async function provisionShop({
       );
     }
 
-    const subscription = await createInitialShopSubscription(shop.id, input.planId);
+    const subscription = await createInitialShopSubscription(
+      shop.id,
+      input.planId,
+    );
 
-    // 5. Record the provisioning event.
+    // 6. Record the provisioning event.
     const { error: auditError } = await supabase
       .from("shop_audit_logs")
       .insert({
@@ -137,6 +162,7 @@ export async function provisionShop({
           business_type: shop.business_type,
           shop_admin_id: shopAdminId,
           shop_user_id: shopUserId,
+          default_inventory_location_id: defaultLocation.id,
         },
       });
 
